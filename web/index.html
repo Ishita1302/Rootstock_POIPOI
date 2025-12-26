@@ -1,0 +1,58 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>POIPOI React</title>
+    <style>
+      :root {
+        --bg: #0b0f1e;
+        --bg2: #0e1325;
+        --panel: rgba(23,26,43,0.85);
+        --border: #2a2f4a;
+        --text: #e6e8f0;
+        --muted: #a8afc7;
+        --primary: #4db3ff;
+        --secondary: #9f7aea;
+        --accent: #48bb78;
+        --warning: #f6ad55;
+        --gradient: radial-gradient(1200px 400px at 10% 0%, #173b52 0%, transparent 60%), radial-gradient(800px 400px at 90% 0%, #432b69 0%, transparent 60%), linear-gradient(180deg, var(--bg), var(--bg2));
+      }
+      * { box-sizing: border-box; }
+      body { margin: 0; background: var(--gradient); color: var(--text); font-family: Inter, system-ui, sans-serif; }
+      .container { max-width: 1040px; margin: 0 auto; padding: 32px; }
+      .header { display: flex; align-items: center; justify-content: space-between; margin-bottom: 20px; }
+      .title { font-size: 28px; font-weight: 800; letter-spacing: 0.3px; background: linear-gradient(90deg, #4db3ff, #9f7aea); -webkit-background-clip: text; background-clip: text; color: transparent; }
+      .subtitle { color: var(--muted); font-size: 14px; }
+      .toolbar { display: flex; gap: 10px; align-items: center; }
+
+      .card { backdrop-filter: blur(10px); background: var(--panel); border: 1px solid var(--border); border-radius: 16px; padding: 18px; box-shadow: 0 8px 30px rgba(0,0,0,0.35); }
+      .row { margin: 14px 0; display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+      .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+      @media (max-width: 860px) { .grid { grid-template-columns: 1fr; } }
+
+      .btn { border: 1px solid var(--border); background: transparent; color: var(--text); padding: 10px 14px; border-radius: 10px; cursor: pointer; transition: all 0.2s ease; }
+      .btn:hover { border-color: var(--primary); color: var(--primary); transform: translateY(-1px); }
+      .btn.primary { background: var(--primary); color: #001220; border-color: transparent; }
+      .btn.primary:hover { filter: brightness(1.05); }
+      .btn.secondary { background: var(--secondary); color: #0f1220; border-color: transparent; }
+      .btn.secondary:hover { filter: brightness(1.05); }
+      .btn.accent { background: var(--accent); color: #0f1220; border-color: transparent; }
+      .btn.warning { background: var(--warning); color: #0f1220; border-color: transparent; }
+
+      .input { background: #0b0d18; border: 1px solid var(--border); color: var(--text); padding: 10px 12px; border-radius: 10px; min-width: 280px; }
+      .input:focus { outline: none; border-color: var(--primary); box-shadow: 0 0 0 3px rgba(77,179,255,0.2); }
+      label { color: var(--muted); font-weight: 600; }
+
+      .mono { background: #0b0d18; padding: 2px 6px; border-radius: 8px; border: 1px solid var(--border); color: var(--muted); }
+      .badge { display: inline-block; padding: 6px 10px; border-radius: 999px; background: #0b0d18; border: 1px solid var(--border); color: var(--muted); }
+      .stat { display: flex; flex-direction: column; gap: 4px; padding: 12px; border: 1px dashed var(--border); border-radius: 12px; }
+      .stat-title { color: var(--muted); font-size: 12px; text-transform: uppercase; letter-spacing: 0.5px; }
+      .stat-value { font-size: 20px; font-weight: 700; }
+    </style>
+  </head>
+  <body>
+    <div id="root" class="container"></div>
+    <script type="module" src="/src/main.tsx"></script>
+  </body>
+  </html>
