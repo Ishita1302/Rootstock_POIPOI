@@ -1,15 +1,8 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import { BrowserProvider, Contract, ethers } from 'ethers';
+import { BrowserProvider, Contract, ContractFactory, ethers } from 'ethers';
+import POIPOI_ARTIFACT from './POIPOI.json';
 
-const TOKEN_ABI = [
-  { inputs: [], name: 'decimals', outputs: [{ internalType: 'uint8', name: '', type: 'uint8' }], stateMutability: 'view', type: 'function' },
-  { inputs: [], name: 'name', outputs: [{ internalType: 'string', name: '', type: 'string' }], stateMutability: 'view', type: 'function' },
-  { inputs: [], name: 'symbol', outputs: [{ internalType: 'string', name: '', type: 'string' }], stateMutability: 'view', type: 'function' },
-  { inputs: [{ internalType: 'address', name: 'account', type: 'address' }], name: 'balanceOf', outputs: [{ internalType: 'uint256', name: '', type: 'uint256' }], stateMutability: 'view', type: 'function' },
-  { inputs: [], name: 'basketInfo', outputs: [{ internalType: 'uint256', name: 'price', type: 'uint256' }, { internalType: 'uint8', name: 'decimals', type: 'uint8' }], stateMutability: 'view', type: 'function' },
-  { inputs: [{ internalType: 'address', name: 'to', type: 'address' }, { internalType: 'uint256', name: 'amount', type: 'uint256' }], name: 'mint', outputs: [], stateMutability: 'nonpayable', type: 'function' },
-  { inputs: [], name: 'owner', outputs: [{ internalType: 'address', name: '', type: 'address' }], stateMutability: 'view', type: 'function' }
-];
+const TOKEN_ABI = POIPOI_ARTIFACT.abi;
 
 const DEFAULT_TOKEN_ADDR = '0x981083Dd49cF83e5Cb83228F22305d9b53f04Eda';
 
@@ -83,6 +76,9 @@ function App() {
     loadContract(tokenAddr);
   }, [provider, signer, tokenAddr]);
 
+  const [userCollateral, setUserCollateral] = useState<string>('0');
+  const [userDebt, setUserDebt] = useState<string>('0');
+
   const refresh = useCallback(async () => {
     if (!contract || !signer) return;
     try {
@@ -98,11 +94,78 @@ function App() {
 
       const basketInfo = await contract.basketInfo();
       const price = Number(basketInfo.price) / 10 ** Number(basketInfo.decimals);
-      setBasket(new Intl.NumberFormat(undefined, { maximumFractionDigits: 2 }).format(price));
+      setBasket(new Intl.NumberFormat(undefined, { maximumFractionDigits: 6 }).format(price));
+
+      try {
+        const uc = await contract.userCollateral(me);
+        setUserCollateral(ethers.formatEther(uc));
+        const ud = await contract.userDebt(me);
+        setUserDebt(ethers.formatUnits(ud, d));
+      } catch (e) {
+        console.log("Not a vault contract yet?", e);
+      }
+
     } catch (e: any) {
       setStatus(`Refresh error: ${e.message || e}`);
     }
   }, [contract, signer]);
+
+  // Vault Actions
+  const deposit = useCallback(async () => {
+    if (!contract) return;
+    try {
+      const input = document.getElementById('vault-input') as HTMLInputElement;
+      const val = input.value;
+      if (!val) return;
+      setStatus('Depositing RBTC...');
+      const tx = await contract.deposit({ value: ethers.parseEther(val) });
+      await tx.wait();
+      setStatus('Deposited.');
+      refresh();
+    } catch (e: any) { setStatus(`Deposit error: ${e.message}`); }
+  }, [contract, refresh]);
+
+  const withdraw = useCallback(async () => {
+    if (!contract) return;
+    try {
+      const input = document.getElementById('vault-input') as HTMLInputElement;
+      const val = input.value;
+      if (!val) return;
+      setStatus('Withdrawing RBTC...');
+      const tx = await contract.withdraw(ethers.parseEther(val));
+      await tx.wait();
+      setStatus('Withdrawn.');
+      refresh();
+    } catch (e: any) { setStatus(`Withdraw error: ${e.message}`); }
+  }, [contract, refresh]);
+
+  const borrow = useCallback(async () => {
+    if (!contract) return;
+    try {
+      const input = document.getElementById('vault-input') as HTMLInputElement;
+      const val = input.value;
+      if (!val) return;
+      setStatus('Borrowing POI...');
+      const tx = await contract.mint(ethers.parseUnits(val, decimals));
+      await tx.wait();
+      setStatus('Borrowed.');
+      refresh();
+    } catch (e: any) { setStatus(`Borrow error: ${e.message}`); }
+  }, [contract, decimals, refresh]);
+
+  const repay = useCallback(async () => {
+    if (!contract) return;
+    try {
+      const input = document.getElementById('vault-input') as HTMLInputElement;
+      const val = input.value;
+      if (!val) return;
+      setStatus('Repaying POI...');
+      const tx = await contract.burn(ethers.parseUnits(val, decimals));
+      await tx.wait();
+      setStatus('Repaid.');
+      refresh();
+    } catch (e: any) { setStatus(`Repay error: ${e.message}`); }
+  }, [contract, decimals, refresh]);
 
   const mint = useCallback(async () => {
     if (!contract || !signer) return;
@@ -151,11 +214,39 @@ function App() {
     }
   }, []);
 
+  const deploy = useCallback(async () => {
+    if (!signer) return;
+    try {
+      setStatus('Deploying new token...');
+      const factory = new ContractFactory(TOKEN_ABI, POIPOI_ARTIFACT.bytecode, signer);
+      const me = await signer.getAddress();
+      const contract = await factory.deploy("My POI", "MPOI", me);
+      await contract.waitForDeployment();
+      const addr = await contract.getAddress();
+      setTokenAddr(addr);
+      // We don't call saveAddress() directly to avoid closure stale state issues, 
+      // but setting tokenAddr will trigger effect if we used one, but here we just rely on state.
+      // Better to manually trigger load.
+      localStorage.setItem('tokenAddress', addr);
+      setContract(contract as any);
+      setStatus(`Deployed at ${addr}`);
+      await refresh();
+    } catch (e: any) {
+      setStatus(`Deploy error: ${e.message || e}`);
+    }
+  }, [signer, refresh]);
+
   useEffect(() => {
     if (provider && signer && tokenAddr && !contract) {
       setContract(new Contract(tokenAddr, TOKEN_ABI, signer));
     }
   }, [provider, signer, tokenAddr, contract]);
+
+  useEffect(() => {
+    if (contract && signer) {
+      refresh();
+    }
+  }, [contract, signer, refresh]);
 
   return (
     <div>
@@ -165,7 +256,9 @@ function App() {
           {/* <div className="subtitle">{tokenSymbol} on Rootstock Testnet</div> */}
         </div>
         <div className="toolbar">
-          <button className="btn primary" onClick={connect}>Connect Wallet</button>
+          <button className="btn primary" onClick={connect}>
+            {account ? `${account.substring(0, 6)}...${account.substring(38)}` : 'Connect Wallet'}
+          </button>
           <button className="btn secondary" onClick={switchToRSKTestnet}>RSK Testnet</button>
           <span className="mono">{status}</span>
         </div>
@@ -176,8 +269,11 @@ function App() {
         <div className="row">
           <label>Token Address</label>
           <input className="input" value={tokenAddr} onChange={(e) => setTokenAddr(e.target.value)} placeholder="0x..." />
-          <button className="btn" onClick={saveAddress}>Save</button>
-          <span className="mono">pre-filled with deployed token</span>
+          <button className="btn" onClick={saveAddress}>Load</button>
+          <button className="btn accent" onClick={deploy}>Deploy New</button>
+        </div>
+        <div className="row">
+          <span className="mono">Default: {DEFAULT_TOKEN_ADDR}</span>
         </div>
         <div className="row">
           <div>Loaded Token: <span className="mono">{tokenAddr}</span></div>
@@ -203,7 +299,30 @@ function App() {
             </div>
             <button className="btn accent" onClick={refresh}>Refresh</button>
           </div>
-          <div className="row">
+          
+          <div className="row" style={{ marginTop: '20px', borderTop: '1px solid #333', paddingTop: '10px' }}>
+             <h3>Vault Management</h3>
+             <div style={{ display: 'flex', gap: '20px', marginBottom: '10px' }}>
+                <div className="stat">
+                   <div className="stat-title">My Collateral</div>
+                   <div className="stat-value">{userCollateral} RBTC</div>
+                </div>
+                <div className="stat">
+                   <div className="stat-title">My Debt</div>
+                   <div className="stat-value">{userDebt} {tokenSymbol}</div>
+                </div>
+             </div>
+             <input className="input" id="vault-input" type="number" placeholder="Amount (RBTC or POI)" />
+             <div style={{ marginTop: '10px', display: 'flex', gap: '10px' }}>
+                <button className="btn primary" onClick={deposit}>Deposit RBTC</button>
+                <button className="btn warning" onClick={withdraw}>Withdraw RBTC</button>
+                <button className="btn accent" onClick={borrow}>Borrow POI</button>
+                <button className="btn" onClick={repay}>Repay POI</button>
+             </div>
+          </div>
+
+          <div className="row" style={{ marginTop: '20px', borderTop: '1px solid #333', paddingTop: '10px' }}>
+            <h4>Admin / Legacy Mint</h4>
             <input className="input" id="mint-input" type="number" placeholder="Amount" />
             <button className="btn warning" onClick={mint} disabled={!isOwner}>Mint (owner)</button>
             <div className="mono">Owner: {owner || '-'}</div>
